@@ -2,6 +2,12 @@ spring:
   application:
     name: auth-service
 
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+    time-zone: UTC                
+
+
   main:
     lazy-initialization: true        # ⚡ Carga los beans solo cuando se usan
     banner-mode: off                 # Desactiva el banner de Spring Boot
