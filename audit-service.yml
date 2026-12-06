@@ -1,0 +1,108 @@
+spring:
+  application:
+    name: audit-service
+
+  config:
+    import: configserver:http://container-cloud-config:8888
+  cloud:
+    config:
+      fail-fast: true
+      retry:
+        max-attempts: 10
+        initial-interval: 2000
+        max-interval: 5000
+        multiplier: 1.5
+
+  # ── Datasource (BD audit) ─────────────────────────────────────────
+  datasource:
+    url: jdbc:postgresql://container-postgres:5432/audit
+    username: postgres
+    password: 1234
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+      idle-timeout: 300000
+      max-lifetime: 1800000
+      initializationFailTimeout: 0
+
+  jpa:
+    hibernate:
+      ddl-auto: none
+    open-in-view: false
+    properties:
+      hibernate:
+        default_schema: audit
+
+  # ── Kafka consumer ────────────────────────────────────────────────
+  kafka:
+    bootstrap-servers: container-kafka:9092
+    consumer:
+      group-id: audit-service
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.trusted.packages: "com.rest.common.audit"
+        spring.json.value.default.type: com.rest.common.audit.AuditEvent
+    listener:
+      ack-mode: manual_immediate
+
+# ── Eureka ────────────────────────────────────────────────────────────
+eureka:
+  client:
+    service-url:
+      defaultZone: http://container-eureka-server:8761/eureka/
+    registry-fetch-interval-seconds: 30
+    initial-instance-info-replication-interval-seconds: 30
+  instance:
+    prefer-ip-address: true
+    hostname: localhost
+    lease-renewal-interval-seconds: 15
+    lease-expiration-duration-seconds: 40
+    metadata-map:
+      app-name: ${info.app.name}
+      version: ${info.app.version}
+      environment: ${info.app.environment}
+
+# ── Server ────────────────────────────────────────────────────────────
+server:
+  port: 8084
+
+# ── Actuator ──────────────────────────────────────────────────────────
+management:
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  endpoints:
+    web:
+      exposure:
+        include: info, health, prometheus
+  endpoint:
+    health:
+      show-details: always
+      show-components: always
+  info:
+    env:
+      enabled: true
+
+logging:
+  level:
+    root: warn
+    org.springframework: info
+    org.apache.kafka: warn
+    org.springframework.kafka: warn
+
+info:
+  app:
+    name: audit-service
+    title: Servicio de Auditoría
+    description: Consume eventos de auditoría vía Kafka y expone el historial de acciones.
+    version: 1.0.0
+    author: Ricardo Terrazas
+    environment: desarrollo
+    license: Proprietary
+    contact:
+      email: ricardo.terrazasramos@gmail.com
+    tags: auditoria, historial, kafka, postgresql
+    dependencies: Spring Boot, Spring Kafka, Spring Data JPA, PostgreSQL, Eureka
