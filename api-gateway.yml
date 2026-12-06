@@ -40,6 +40,12 @@ spring:
               uri: lb://finance-service
               predicates:
                 - Path=/api/finance/**
+            
+             # --- Audit Microservice ---
+            - id: audit-service
+              uri: lb://audit-service
+              predicates:
+                - Path=/api/audit/**
 
             # --- AI Microservice ---
             - id: ai-service
