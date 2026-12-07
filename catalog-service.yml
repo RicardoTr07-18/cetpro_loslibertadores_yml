@@ -4,8 +4,9 @@ spring:
 
   main:
     lazy-initialization: true        # ⚡ Carga los beans solo cuando se usan
-    banner-mode: off                 # Evita carga del banner ASCII
+    banner-mode: off                 # ⚡ Evita carga del banner ASCII
 
+  # ── Datasource (BD catalog) ───────────────────────────────────────
   datasource:
     url: jdbc:postgresql://container-postgres:5432/catalog
     username: postgres
@@ -17,10 +18,20 @@ spring:
       max-lifetime: 1800000
       initializationFailTimeout: 0   # ⚡ No espera si la BD tarda
 
+  # ── JPA / Hibernate ───────────────────────────────────────────────
   jpa:
     hibernate:
       ddl-auto: none
     open-in-view: false
+
+  # ── Kafka (productor de eventos de auditoría) ─────────────────────
+  kafka:
+    bootstrap-servers: container-kafka:9092
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        spring.json.add.type.headers: false
 
   cloud:
     config:
@@ -29,6 +40,7 @@ spring:
         max-attempts: 2
         initial-interval: 1000
 
+# ── Eureka ────────────────────────────────────────────────────────────
 eureka:
   client:
     service-url:
@@ -45,9 +57,11 @@ eureka:
       version: ${info.app.version}
       environment: ${info.app.environment}
 
+# ── Server ────────────────────────────────────────────────────────────
 server:
   port: 8082
 
+# ── Actuator / Prometheus ────────────────────────────────────────────
 management:
   metrics:
     tags:
@@ -60,15 +74,24 @@ management:
     env:
       enabled: true
 
+# ── Logging ──────────────────────────────────────────────────────────
 logging:
   level:
     root: warn                       # ⚡ Menos carga en consola
     org.springframework: info
 
+# ── Auditoría ────────────────────────────────────────────────────────
+audit:
+  enabled: true
+  source-service: catalog-service
+  topic: audit.events
+
+# ── App config ───────────────────────────────────────────────────────
 app:
   images:
-    path: ../assets   # ⚡ Ubicacion de la carpeta raiz para las imagenes
+    path: ../assets                  # ⚡ Ubicación de la carpeta raíz para las imágenes
 
+# ── Info (metadata Eureka) ───────────────────────────────────────────
 info:
   app:
     name: catalog-service
