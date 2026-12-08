@@ -1,61 +1,69 @@
+# ── Server ────────────────────────────────────────────────────────────
+server:
+  port: 8090                             # Puerto HTTP donde escucha ai-service
+
+# ── Spring Core ───────────────────────────────────────────────────────
 spring:
   application:
-    name: ai-service
+    name: ai-service                     # Nombre lógico del microservicio en Eureka y métricas
 
+  # ── Spring AI (Ollama) ──────────────────────────────────────────────
   ai:
     ollama:
-      base-url: http://container-ollama:11434
+      base-url: http://container-ollama:11434 # URL del contenedor Ollama en la red Docker
       chat:
-        model: tinyllama
+        model: tinyllama                 # Modelo ligero configurado para inferencia rápida en local
 
+  # ── Cache & Redis ───────────────────────────────────────────────────
   cache:
-    type: redis
+    type: redis                          # Usa Redis como proveedor de caché
     redis:
-      time-to-live: 6s
+      time-to-live: 6s                   # Tiempo de vida corto (6 segundos) para respuestas cacheadas
 
   data:
     redis:
-      host: container-redis
-      port: 6379
-      timeout: 2s
+      host: container-redis              # Host del contenedor Redis en la red Docker
+      port: 6379                         # Puerto estándar de Redis
+      timeout: 2s                        # Tiempo de espera máximo para operaciones en Redis
 
-server:
-  port: 8090
-
+# ── Eureka Service Discovery ──────────────────────────────────────────
 eureka:
   client:
     service-url:
-      defaultZone: http://container-eureka-server:8761/eureka/
-    registry-fetch-interval-seconds: 30
-    initial-instance-info-replication-interval-seconds: 30
+      defaultZone: http://container-eureka-server:8761/eureka/ # URL del servidor de descubrimiento Eureka
+    registry-fetch-interval-seconds: 30                 # Frecuencia para refrescar el registro local de servicios
+    initial-instance-info-replication-interval-seconds: 30 # Espera inicial para replicar estado de instancia
 
   instance:
-    prefer-ip-address: true
-    hostname: localhost
-    lease-renewal-interval-seconds: 15
-    lease-expiration-duration-seconds: 40
+    prefer-ip-address: true              # Registra la IP del contenedor en lugar del hostname
+    hostname: localhost                  # Nombre de host de referencia para la instancia
+    lease-renewal-interval-seconds: 15   # Intervalo de envío de heartbeats a Eureka
+    lease-expiration-duration-seconds: 40 # Tiempo sin heartbeat antes de expirar el registro
     metadata-map:
-      app-name: ${info.app.name}
-      version: ${info.app.version}
-      environment: ${info.app.environment}
+      app-name: ${info.app.name}         # Metadato con el nombre de la aplicación
+      version: ${info.app.version}       # Metadato con la versión actual
+      environment: ${info.app.environment} # Metadato con el entorno de ejecución
 
+# ── Observability & Actuator ──────────────────────────────────────────
 management:
   metrics:
     tags:
-      application: ${spring.application.name}
+      application: ${spring.application.name} # Etiqueta todas las métricas con el nombre del servicio
   endpoints:
     web:
       exposure:
-        include: info, health, prometheus
+        include: info, health, prometheus # Endpoints habilitados para salud, info y scraping de Prometheus
   info:
     env:
-      enabled: true
+      enabled: true                      # Expone propiedades 'info.*' en /actuator/info
 
+# ── Logging ───────────────────────────────────────────────────────────
 logging:
   level:
-    root: warn                       # ⚡ Menos carga en consola
-    org.springframework: info
+    root: warn                           # ⚡ Menos carga en consola
+    org.springframework: info            # Mantiene visibilidad de eventos clave de Spring
 
+# ── Application Metadata (/actuator/info) ─────────────────────────────
 info:
   app:
     name: ai-service
@@ -69,4 +77,3 @@ info:
       email: ricardo.terrazasramos@gmail.com
     tags: inteligencia artificial, IA generativa, automatización, procesamiento de datos
     dependencies: Spring Boot, Spring WebFlux, Spring AI (Ollama), Redis, Eureka, Actuator, Prometheus
-

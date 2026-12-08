@@ -1,24 +1,32 @@
+# ── Server ────────────────────────────────────────────────────────────
+server:
+  port: 8080                             # Puerto de entrada principal expuesto por el Gateway
+
+# ── Spring Core & Startup ─────────────────────────────────────────────
 spring:
   application:
-    name: api-gateway
+    name: api-gateway                    # Nombre lógico del servicio en Eureka y métricas
 
   main:
-    lazy-initialization: true        # ⚡ Carga diferida de beans para arrancar más rápido
-    banner-mode: off
+    lazy-initialization: true            # ⚡ Carga diferida de beans para arrancar más rápido
+    banner-mode: off                     # Desactiva el banner ASCII de Spring Boot en consola
 
   autoconfigure:
     exclude:
+      # Excluye autoconfiguración de JDBC ya que el Gateway es reactivo y no usa BD relacional
       - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
 
+  # ── Spring Cloud (Config & Gateway) ─────────────────────────────────
   cloud:
     config:
-      request-read-timeout: 2000
+      request-read-timeout: 2000         # Tiempo máximo de espera (ms) al leer del Config Server
       retry:
-        max-attempts: 2
-        initial-interval: 1000
+        max-attempts: 2                  # Reintentos de conexión si Config Server no responde
+        initial-interval: 1000           # Espera inicial (ms) antes del primer reintento
 
     gateway:
       default-filters:
+        # Evita cabeceras CORS duplicadas cuando tanto el Gateway como los microservicios las envían
         - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials
       server:
         webflux:
@@ -27,66 +35,63 @@ spring:
             - id: auth-service
               uri: lb://auth-service
               predicates:
-                - Path=/api/auth/**
+                - Path=/api/auth/**      # Enruta peticiones de autenticación y usuarios
 
             # --- Catalog Microservice ---
             - id: catalog-service
               uri: lb://catalog-service
               predicates:
-                - Path=/api/catalog/**
-            
+                - Path=/api/catalog/**   # Enruta peticiones del servicio de catálogo
+
             # --- Finance Microservice ---
             - id: finance-service
               uri: lb://finance-service
               predicates:
-                - Path=/api/finance/**
-            
-             # --- Audit Microservice ---
-            - id: audit-service
-              uri: lb://audit-service
-              predicates:
-                - Path=/api/audit/**
+                - Path=/api/finance/**   # Enruta peticiones del servicio de finanzas
 
             # --- AI Microservice ---
             - id: ai-service
               uri: lb://ai-service
               predicates:
-                - Path=/api/ai/**
+                - Path=/api/ai/**        # Enruta peticiones del servicio de IA
+
+# ── Eureka Service Discovery ──────────────────────────────────────────
 eureka:
   client:
     service-url:
-      defaultZone: http://container-eureka-server:8761/eureka/
-    registry-fetch-interval-seconds: 30
-    initial-instance-info-replication-interval-seconds: 30
+      defaultZone: http://container-eureka-server:8761/eureka/ # URL del servidor Eureka en red Docker
+    registry-fetch-interval-seconds: 30                 # Intervalo de actualización del registro local
+    initial-instance-info-replication-interval-seconds: 30 # Espera inicial para replicar instancia
 
-server:
-  port: 8080
-
+# ── Observability & Actuator ──────────────────────────────────────────
 management:
   metrics:
     tags:
-      application: ${spring.application.name}
+      application: ${spring.application.name} # Etiqueta todas las métricas con el nombre de la app
   endpoints:
     web:
       exposure:
-        include: info, health, prometheus
+        include: info, health, prometheus # Endpoints habilitados para monitoreo y scraping
   info:
-    env: 
-      enabled: true
+    env:
+      enabled: true                      # Expone propiedades 'info.*' en /actuator/info
 
+# ── Security (JWT) ────────────────────────────────────────────────────
 jwt:
-  secret: 08725e547914eb52b7abba9bdfe7be4a2a5e6b8d9ca977d84a20816ff4f5023c
+  secret: 08725e547914eb52b7abba9bdfe7be4a2a5e6b8d9ca977d84a20816ff4f5023c # Clave firma/validación de tokens
 
+# ── Logging ───────────────────────────────────────────────────────────
 logging:
   level:
-    root: warn
-    org.springframework: info
+    root: warn                           # Reduce ruido en consola mostrando solo advertencias/errores
+    org.springframework: info            # Mantiene visibilidad del ciclo de vida de Spring
 
+# ── Application Metadata (/actuator/info) ─────────────────────────────
 info:
   app:
     name: api-gateway
     title: Servicio API Gateway
-    description: "Puerta de enlace que enruta las solicitudes a los microservicios internos,aplica seguridad (JWT), rate limiting y observabilidad."
+    description: "Puerta de enlace que enruta las solicitudes a los microservicios internos, aplica seguridad (JWT), rate limiting y observabilidad."
     version: 1.0.0
     author: Ricardo Terrazas
     environment: desarrollo

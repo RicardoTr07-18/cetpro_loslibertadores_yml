@@ -1,97 +1,84 @@
+# ── Server ────────────────────────────────────────────────────────────
+server:
+  port: 8082                             # Puerto HTTP donde escucha catalog-service
+
+# ── Spring Core & Startup ─────────────────────────────────────────────
 spring:
   application:
-    name: catalog-service
+    name: catalog-service                # Nombre lógico del microservicio en Eureka y métricas
 
   main:
-    lazy-initialization: true        # ⚡ Carga los beans solo cuando se usan
-    banner-mode: off                 # ⚡ Evita carga del banner ASCII
+    lazy-initialization: true            # ⚡ Carga los beans solo cuando se usan
+    banner-mode: off                     # Evita carga del banner ASCII
 
-  # ── Datasource (BD catalog) ───────────────────────────────────────
+  # ── Database & Connection Pool (PostgreSQL + HikariCP) ──────────────
   datasource:
-    url: jdbc:postgresql://container-postgres:5432/catalog
-    username: postgres
-    password: 1234
+    url: jdbc:postgresql://container-postgres:5432/catalog # Conexión JDBC a la BD catalog en Docker
+    username: postgres                   # Usuario de base de datos
+    password: 1234                       # Contraseña de base de datos
     hikari:
-      maximum-pool-size: 15          # ⚙️ Pool ajustado
-      minimum-idle: 3
-      idle-timeout: 300000
-      max-lifetime: 1800000
-      initializationFailTimeout: 0   # ⚡ No espera si la BD tarda
+      maximum-pool-size: 15              # ⚙️ Pool ajustado
+      minimum-idle: 3                    # Conexiones mínimas inactivas mantenidas en el pool
+      idle-timeout: 300000               # Tiempo máximo (ms) que una conexión inactiva permanece libre (5 min)
+      max-lifetime: 1800000              # Vida útil máxima (ms) de cada conexión antes de renovarse (30 min)
+      initializationFailTimeout: 0       # ⚡ No espera si la BD tarda
 
-  # ── JPA / Hibernate ───────────────────────────────────────────────
+  # ── JPA / Hibernate ─────────────────────────────────────────────────
   jpa:
     hibernate:
-      ddl-auto: none
-    open-in-view: false
+      ddl-auto: none                    # No modifica ni crea tablas automáticamente (esquema gestionado aparte)
+    open-in-view: false                  # Evita mantener sesiones de BD abiertas durante el renderizado HTTP
 
-  # ── Kafka (productor de eventos de auditoría) ─────────────────────
-  kafka:
-    bootstrap-servers: container-kafka:9092
-    producer:
-      key-serializer: org.apache.kafka.common.serialization.StringSerializer
-      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
-      properties:
-        spring.json.add.type.headers: false
-
+  # ── Spring Cloud Config ─────────────────────────────────────────────
   cloud:
     config:
-      request-read-timeout: 2000     # ⚡ Timeout corto para Config Server
+      request-read-timeout: 2000         # ⚡ Timeout corto para Config Server
       retry:
-        max-attempts: 2
-        initial-interval: 1000
+        max-attempts: 2                  # Reintentos si el Config Server no responde al inicio
+        initial-interval: 1000           # Espera inicial (ms) entre reintentos
 
-# ── Eureka ────────────────────────────────────────────────────────────
+# ── Eureka Service Discovery ──────────────────────────────────────────
 eureka:
   client:
     service-url:
-      defaultZone: http://container-eureka-server:8761/eureka/
-    registry-fetch-interval-seconds: 30
-    initial-instance-info-replication-interval-seconds: 30
+      defaultZone: http://container-eureka-server:8761/eureka/ # URL del servidor de descubrimiento Eureka
+    registry-fetch-interval-seconds: 30                 # Frecuencia para refrescar el registro local de servicios
+    initial-instance-info-replication-interval-seconds: 30 # Espera inicial para replicar estado de instancia
   instance:
-    prefer-ip-address: true
-    hostname: localhost
-    lease-renewal-interval-seconds: 15
-    lease-expiration-duration-seconds: 40
+    prefer-ip-address: true              # Registra la IP del contenedor en lugar del nombre de host
+    hostname: localhost                  # Nombre de host de referencia para la instancia
+    lease-renewal-interval-seconds: 15   # Intervalo de latidos (heartbeats) enviados a Eureka
+    lease-expiration-duration-seconds: 40 # Tiempo sin latidos antes de marcar la instancia como caída
     metadata-map:
-      app-name: ${info.app.name}
-      version: ${info.app.version}
-      environment: ${info.app.environment}
+      app-name: ${info.app.name}         # Metadato con el nombre de la aplicación
+      version: ${info.app.version}       # Metadato con la versión actual del servicio
+      environment: ${info.app.environment} # Metadato con el entorno de ejecución
 
-# ── Server ────────────────────────────────────────────────────────────
-server:
-  port: 8082
-
-# ── Actuator / Prometheus ────────────────────────────────────────────
+# ── Observability & Actuator ──────────────────────────────────────────
 management:
   metrics:
     tags:
-      application: ${spring.application.name}
+      application: ${spring.application.name} # Etiqueta todas las métricas con el nombre del servicio
   endpoints:
     web:
       exposure:
-        include: info, health, prometheus
+        include: info, health, prometheus # Endpoints expuestos para salud, info y scraping de Prometheus
   info:
     env:
-      enabled: true
+      enabled: true                      # Expone propiedades 'info.*' en /actuator/info
 
-# ── Logging ──────────────────────────────────────────────────────────
+# ── Logging ───────────────────────────────────────────────────────────
 logging:
   level:
-    root: warn                       # ⚡ Menos carga en consola
-    org.springframework: info
+    root: warn                           # ⚡ Menos carga en consola
+    org.springframework: info            # Muestra eventos relevantes del ciclo de vida de Spring
 
-# ── Auditoría ────────────────────────────────────────────────────────
-audit:
-  enabled: true
-  source-service: catalog-service
-  topic: audit.events
-
-# ── App config ───────────────────────────────────────────────────────
+# ── Custom Application Properties ─────────────────────────────────────
 app:
   images:
-    path: ../assets                  # ⚡ Ubicación de la carpeta raíz para las imágenes
+    path: ../assets                      # ⚡ Ubicacion de la carpeta raiz para las imagenes
 
-# ── Info (metadata Eureka) ───────────────────────────────────────────
+# ── Application Metadata (/actuator/info) ─────────────────────────────
 info:
   app:
     name: catalog-service

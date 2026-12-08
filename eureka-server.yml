@@ -1,23 +1,27 @@
+# ── Server ────────────────────────────────────────────────────────────
+server:
+  port: 8761                             # Puerto HTTP estándar del dashboard y API de Eureka
+
+# ── Spring Core ───────────────────────────────────────────────────────
 spring:
   application:
-    name: eureka-server
+    name: eureka-server                  # Nombre lógico del servidor de descubrimiento
 
-server:
-  port: 8761
-
+# ── Eureka Service Registry ───────────────────────────────────────────
 eureka:
   client:
-    register-with-eureka: false
-    fetch-registry: false
+    register-with-eureka: false          # Evita que el servidor Eureka se registre a sí mismo como cliente
+    fetch-registry: false                # No descarga el registro de peers (modo instancia única / standalone)
 
+# ── Observability & Actuator ──────────────────────────────────────────
 management:
   metrics:
     tags:
-      application: ${spring.application.name}
+      application: ${spring.application.name} # Etiqueta las métricas con el nombre del servicio
   endpoints:
     web:
       exposure:
-        include: info, health, prometheus
+        include: info, health, prometheus # Endpoints habilitados para salud, información y Prometheus
   info:
-    env: 
-      enabled: true
+    env:
+      enabled: true                      # Expone propiedades 'info.*' en /actuator/info

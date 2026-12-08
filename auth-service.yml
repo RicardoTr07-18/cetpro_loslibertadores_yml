@@ -1,122 +1,132 @@
+# ── Server ────────────────────────────────────────────────────────────
+server:
+  port: 8081                             # Puerto HTTP donde escucha auth-service
+
+# ── Spring Core & Serialization ───────────────────────────────────────
 spring:
   application:
-    name: auth-service
+    name: auth-service                   # Nombre lógico del microservicio en Eureka y métricas
 
+  # ── Jackson (JSON & Dates) ──────────────────────────────────────────
   jackson:
     serialization:
-      write-dates-as-timestamps: false
-    time-zone: UTC
-
+      write-dates-as-timestamps: false # Serializa fechas en formato ISO-8601 legible en vez de timestamps
+    time-zone: UTC                     # Estandariza la zona horaria JSON en UTC
 
   main:
-    lazy-initialization: true        # ⚡ Carga los beans solo cuando se usan
-    banner-mode: off                 # Desactiva el banner de Spring Boot
+    lazy-initialization: true            # ⚡ Carga los beans solo cuando se usan
+    banner-mode: off                     # Desactiva el banner de Spring Boot
 
+  # ── Database & Connection Pool (PostgreSQL + HikariCP) ──────────────
   datasource:
-    url: jdbc:postgresql://container-postgres:5432/auth
-    username: postgres
-    password: 1234
+    url: jdbc:postgresql://container-postgres:5432/auth # Conexión JDBC a la BD auth en Docker
+    username: postgres                   # Usuario de base de datos
+    password: 1234                       # Contraseña de base de datos
     hikari:
-      maximum-pool-size: 15
-      minimum-idle: 3
-      idle-timeout: 300000
-      max-lifetime: 1800000
-      initializationFailTimeout: 0   # ⚡ No espera si la BD tarda en responder
+      maximum-pool-size: 15              # Máximo de conexiones activas simultáneas en el pool
+      minimum-idle: 3                    # Conexiones mínimas inactivas mantenidas listas
+      idle-timeout: 300000               # Tiempo máximo (ms) que una conexión inactiva permanece libre (5 min)
+      max-lifetime: 1800000              # Vida útil máxima (ms) de cada conexión antes de renovarse (30 min)
+      initializationFailTimeout: 0       # ⚡ No espera si la BD tarda en responder
 
+  # ── JPA / Hibernate ─────────────────────────────────────────────────
   jpa:
     hibernate:
-      ddl-auto: none
-    open-in-view: false
+      ddl-auto: none                    # Evita cambios automáticos en el esquema de tablas
+    open-in-view: false                  # Cierra la sesión JPA al salir de la capa transaccional/servicio
 
+  # ── Spring Cloud Config ─────────────────────────────────────────────
   cloud:
     config:
-      request-read-timeout: 2000     # ⚡ Timeout corto para Config Server
+      request-read-timeout: 2000         # ⚡ Timeout corto para Config Server
       retry:
-        max-attempts: 2
-        initial-interval: 1000
+        max-attempts: 2                  # Reintentos si el Config Server no responde al inicio
+        initial-interval: 1000           # Espera inicial (ms) entre reintentos
 
-  # CONFIGURATION REDIS
+  # ── Cache & Redis ───────────────────────────────────────────────────
   cache:
-    type: redis
+    type: redis                          # Usa Redis como proveedor principal de caché
     redis:
-      time-to-live: 600000      # 10 minutos
-      cache-null-values: false
+      time-to-live: 600000               # 10 minutos (TTL por defecto de entradas en caché en ms)
+      cache-null-values: false           # Evita guardar valores nulos para no contaminar la caché
 
   data:
     redis:
-      host: container-redis
-      port: 6379
-      timeout: 2000ms
-      connect-timeout: 2000ms
+      host: container-redis              # Host del contenedor Redis en la red Docker
+      port: 6379                         # Puerto estándar de Redis
+      timeout: 2000ms                    # Tiempo de espera para operaciones de lectura/escritura
+      connect-timeout: 2000ms            # Tiempo máximo para establecer conexión TCP con Redis
       lettuce:
         pool:
-          max-active: 10
-          max-idle: 5
-          min-idle: 2
-          max-wait: 2000ms
+          max-active: 10                 # Máximo de conexiones Lettuce activas en el pool
+          max-idle: 5                    # Máximo de conexiones inactivas permitidas en el pool
+          min-idle: 2                    # Mínimo de conexiones inactivas precalentadas
+          max-wait: 2000ms               # Espera máxima (ms) para obtener una conexión del pool
 
-# CONFIGURATION CIRCUIT BREAKER
+# ── Resilience4j Circuit Breaker ──────────────────────────────────────
 resilience4j:
   circuitbreaker:
     instances:
       redis:
-        register-health-indicator: true
-        sliding-window-size: 10
-        minimum-number-of-calls: 5
-        permitted-number-of-calls-in-half-open-state: 3
-        automatic-transition-from-open-to-half-open-enabled: true
-        wait-duration-in-open-state: 10s
-        failure-rate-threshold: 50
-        event-consumer-buffer-size: 10
+        register-health-indicator: true  # Expone el estado del circuit breaker en /actuator/health
+        sliding-window-size: 10          # Evalúa las últimas 10 llamadas para calcular fallos
+        minimum-number-of-calls: 5       # Mínimo de llamadas requeridas antes de abrir el circuito
+        permitted-number-of-calls-in-half-open-state: 3 # Pruebas permitidas en estado semiabierto
+        automatic-transition-from-open-to-half-open-enabled: true # Pasa a half-open automáticamente tras la espera
+        wait-duration-in-open-state: 10s # Tiempo que permanece abierto antes de reintentar
+        failure-rate-threshold: 50       # Abre el circuito si el 50% o más de las llamadas fallan
+        event-consumer-buffer-size: 10   # Tamaño del búfer interno de eventos del circuit breaker
 
+# ── Eureka Service Discovery ──────────────────────────────────────────
 eureka:
   client:
     service-url:
-      defaultZone: http://container-eureka-server:8761/eureka/
-    registry-fetch-interval-seconds: 30
-    initial-instance-info-replication-interval-seconds: 30
+      defaultZone: http://container-eureka-server:8761/eureka/ # URL del servidor de descubrimiento Eureka
+    registry-fetch-interval-seconds: 30                 # Frecuencia de actualización del registro local
+    initial-instance-info-replication-interval-seconds: 30 # Espera inicial para replicar instancia
   instance:
-    prefer-ip-address: true
-    hostname: localhost
-    lease-renewal-interval-seconds: 15
-    lease-expiration-duration-seconds: 40
+    prefer-ip-address: true              # Registra la IP del contenedor en lugar del hostname
+    hostname: localhost                  # Nombre de host de referencia para la instancia
+    lease-renewal-interval-seconds: 15   # Intervalo de envío de heartbeats a Eureka
+    lease-expiration-duration-seconds: 40 # Tiempo sin heartbeat antes de expirar el registro
     metadata-map:
-      app-name: ${info.app.name}
-      version: ${info.app.version}
-      environment: ${info.app.environment}
+      app-name: ${info.app.name}         # Metadato con el nombre de la aplicación
+      version: ${info.app.version}       # Metadato con la versión actual
+      environment: ${info.app.environment} # Metadato con el entorno de ejecución
 
+# ── Security (JWT) ────────────────────────────────────────────────────
 jwt:
-  secret: 08725e547914eb52b7abba9bdfe7be4a2a5e6b8d9ca977d84a20816ff4f5023c
-  expiration-ms: 28800000           # ⚡ tiempo de espera 8 hrs
+  secret: 08725e547914eb52b7abba9bdfe7be4a2a5e6b8d9ca977d84a20816ff4f5023c # Clave secreta para firmar/validar JWT
+  expiration-ms: 28800000                # ⚡ tiempo de espera 8 hrs (28,800,000 ms)
 
-server:
-  port: 8081
-
+# ── Observability & Actuator ──────────────────────────────────────────
 management:
   metrics:
     tags:
-      application: ${spring.application.name}
+      application: ${spring.application.name} # Etiqueta todas las métricas con el nombre del servicio
   endpoints:
     web:
       exposure:
-        include: info, health, prometheus
+        include: info, health, prometheus # Endpoints expuestos para salud, info y scraping de Prometheus
   endpoint:
     health:
-      show-details: always
-      show-components: always 
+      show-details: always               # Muestra detalles completos de cada componente en /actuator/health
+      show-components: always            # Lista explícitamente los subcomponentes de salud
   info:
     env:
-      enabled: true
+      enabled: true                      # Expone propiedades 'info.*' en /actuator/info
   health:
     redis:
-      enabled: true
+      enabled: true                      # Incluye la verificación de conectividad Redis en el health check
 
+# ── Logging ───────────────────────────────────────────────────────────
 logging:
   level:
-    root: warn                       # ⚡ Menos logs = arranque más limpio
-    org.springframework: info
-    io.github.resilience4j: warn
+    root: warn                           # ⚡ Menos logs = arranque más limpio
+    org.springframework: info            # Muestra eventos clave del ciclo de vida de Spring
+    io.github.resilience4j: warn         # Evita logs verbosos del circuit breaker en operación normal
 
+# ── Application Metadata (/actuator/info) ─────────────────────────────
 info:
   app:
     name: auth-service

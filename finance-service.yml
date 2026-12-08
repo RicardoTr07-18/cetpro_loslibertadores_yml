@@ -1,89 +1,101 @@
+# ── Server ────────────────────────────────────────────────────────────
+server:
+  port: 8083                             # Puerto HTTP donde escucha finance-service
+
+# ── Spring Core ───────────────────────────────────────────────────────
 spring:
   application:
-    name: finance-service
+    name: finance-service                # Nombre lógico del microservicio en Eureka y métricas
 
+  # ── Database (PostgreSQL) ───────────────────────────────────────────
   datasource:
-    url: jdbc:postgresql://container-postgres:5432/finance
-    username: postgres
-    password: 1234
-    driver-class-name: org.postgresql.Driver
-    
+    url: jdbc:postgresql://container-postgres:5432/finance # Conexión JDBC a la BD finance en Docker
+    username: postgres                   # Usuario de base de datos
+    password: 1234                       # Contraseña de base de datos
+    driver-class-name: org.postgresql.Driver # Driver explícito de PostgreSQL
+
+  # ── JPA / Hibernate ─────────────────────────────────────────────────
   jpa:
     hibernate:
-      ddl-auto: none
-    open-in-view: false
+      ddl-auto: none                    # No altera el esquema de tablas al arrancar
+    open-in-view: false                  # Cierra la sesión de persistencia al salir del servicio
 
+  # ── Cache & Redis ───────────────────────────────────────────────────
   cache:
-    type: redis
+    type: redis                          # Usa Redis como proveedor de caché distribuida
     redis:
-      time-to-live: 600000 # 10 minutos
+      time-to-live: 600000               # 10 minutos (TTL por defecto de entradas en caché en ms)
 
   data:
     redis:
-      host: container-redis
-      port: 6379
-      timeout: 2000
-      connect-timeout: 2000
+      host: container-redis              # Host del contenedor Redis en la red Docker
+      port: 6379                         # Puerto estándar de Redis
+      timeout: 2000                      # Tiempo de espera (ms) para operaciones Redis
+      connect-timeout: 2000              # Tiempo máximo (ms) para abrir conexión con Redis
 
+# ── OpenFeign HTTP Client ─────────────────────────────────────────────
 feign:
   client:
     config:
       default:
-        connectTimeout: 5000
-        readTimeout: 5000
+        connectTimeout: 5000             # Tiempo máximo (ms) para conectar con servicios remotos
+        readTimeout: 5000                # Tiempo máximo (ms) para leer la respuesta HTTP
 
+# ── Resilience4j Circuit Breaker ──────────────────────────────────────
 resilience4j:
   circuitbreaker:
     instances:
       catalogService:
-        registerHealthIndicator: true
-        slidingWindowSize: 5
-        minimumNumberOfCalls: 3
-        failureRateThreshold: 50
-        waitDurationInOpenState: 10s
+        registerHealthIndicator: true    # Expone el estado del circuit breaker en /actuator/health
+        slidingWindowSize: 5             # Evalúa las últimas 5 llamadas a catalog-service
+        minimumNumberOfCalls: 3          # Mínimo de llamadas antes de evaluar apertura del circuito
+        failureRateThreshold: 50         # Abre el circuito si el 50% o más de las llamadas fallan
+        waitDurationInOpenState: 10s     # Tiempo en estado abierto antes de probar recuperación
         ignoreExceptions:
-          - feign.FeignException$NotFound
+          - feign.FeignException$NotFound # No cuenta 404 (recurso no encontrado) como fallo del servicio
 
+# ── Eureka Service Discovery ──────────────────────────────────────────
 eureka:
   client:
     service-url:
-      defaultZone: http://container-eureka-server:8761/eureka/
-    registry-fetch-interval-seconds: 30
-    initial-instance-info-replication-interval-seconds: 30
+      defaultZone: http://container-eureka-server:8761/eureka/ # URL del servidor de descubrimiento Eureka
+    registry-fetch-interval-seconds: 30                 # Frecuencia para refrescar el registro local de servicios
+    initial-instance-info-replication-interval-seconds: 30 # Espera inicial para replicar estado de instancia
   instance:
-    prefer-ip-address: true
-    hostname: localhost
-    lease-renewal-interval-seconds: 15
-    lease-expiration-duration-seconds: 40
+    prefer-ip-address: true              # Registra la IP del contenedor en lugar del hostname
+    hostname: localhost                  # Nombre de host de referencia para la instancia
+    lease-renewal-interval-seconds: 15   # Intervalo de envío de heartbeats a Eureka
+    lease-expiration-duration-seconds: 40 # Tiempo sin heartbeat antes de expirar el registro
     metadata-map:
-      app-name: ${info.app.name}
-      version: ${info.app.version}
-      environment: ${info.app.environment}
+      app-name: ${info.app.name}         # Metadato con el nombre de la aplicación
+      version: ${info.app.version}       # Metadato con la versión actual
+      environment: ${info.app.environment} # Metadato con el entorno de ejecución
 
-server:
-  port: 8083
-
+# ── Observability & Actuator ──────────────────────────────────────────
 management:
   metrics:
     tags:
-      application: ${spring.application.name}
+      application: ${spring.application.name} # Etiqueta todas las métricas con el nombre del servicio
   endpoints:
     web:
       exposure:
-        include: info, health, prometheus
+        include: info, health, prometheus # Endpoints habilitados para salud, info y scraping de Prometheus
   info:
     env:
-      enabled: true
+      enabled: true                      # Expone propiedades 'info.*' en /actuator/info
 
+# ── Logging ───────────────────────────────────────────────────────────
 logging:
   level:
-    root: warn                       # ⚡ Menos carga en consola
-    org.springframework: info
+    root: warn                           # ⚡ Menos carga en consola
+    org.springframework: info            # Muestra eventos clave del ciclo de vida de Spring
 
+# ── Custom Application Properties ─────────────────────────────────────
 app:
   images:
-    path: ../assets   # ⚡ Ubicacion de la carpeta raiz para las imagenes
+    path: ../assets                      # ⚡ Ubicacion de la carpeta raiz para las imagenes
 
+# ── Application Metadata (/actuator/info) ─────────────────────────────
 info:
   app:
     name: finance-service
