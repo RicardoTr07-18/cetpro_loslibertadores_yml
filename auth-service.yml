@@ -23,7 +23,7 @@ spring:
  
   # ── Database & Connection Pool (PostgreSQL + R2DBC) ─────────────────
   r2dbc:
-    url: r2dbc:postgresql://container-postgres:5432/auth # Conexión reactiva a la BD auth
+    url: r2dbc:postgresql://container-postgres:5432/cetpro_auth_db # Conexión reactiva a la BD auth
     username: postgres                   # Usuario de base de datos
     password: 1234        # Contraseña de base de datos
     pool:
