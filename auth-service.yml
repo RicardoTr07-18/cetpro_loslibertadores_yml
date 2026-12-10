@@ -1,137 +1,122 @@
 # ── Server ────────────────────────────────────────────────────────────
 server:
   port: 8081                             # Puerto HTTP donde escucha auth-service
-
+ 
 # ── Spring Core & Serialization ───────────────────────────────────────
 spring:
   application:
     name: auth-service                   # Nombre lógico del microservicio en Eureka y métricas
-
+ 
+  # Necesario para cargar el Config Server ("optional:" permite arrancar sin él)
+  config:
+    import: optional:configserver:http://container-config-server:8888
+ 
   # ── Jackson (JSON & Dates) ──────────────────────────────────────────
   jackson:
     serialization:
-      write-dates-as-timestamps: false # Serializa fechas en formato ISO-8601 legible en vez de timestamps
-    time-zone: UTC                     # Estandariza la zona horaria JSON en UTC
-
+      write-dates-as-timestamps: false   # Fechas en formato ISO-8601
+    time-zone: UTC                       # Estandariza la zona horaria JSON en UTC
+ 
   main:
     lazy-initialization: true            # ⚡ Carga los beans solo cuando se usan
     banner-mode: off                     # Desactiva el banner de Spring Boot
-
-  # ── Database & Connection Pool (PostgreSQL + HikariCP) ──────────────
-  datasource:
-    url: jdbc:postgresql://container-postgres:5432/auth # Conexión JDBC a la BD auth en Docker
+ 
+  # ── Database & Connection Pool (PostgreSQL + R2DBC) ─────────────────
+  r2dbc:
+    url: r2dbc:postgresql://container-postgres:5432/auth # Conexión reactiva a la BD auth
     username: postgres                   # Usuario de base de datos
-    password: 1234                       # Contraseña de base de datos
-    hikari:
-      maximum-pool-size: 15              # Máximo de conexiones activas simultáneas en el pool
-      minimum-idle: 3                    # Conexiones mínimas inactivas mantenidas listas
-      idle-timeout: 300000               # Tiempo máximo (ms) que una conexión inactiva permanece libre (5 min)
-      max-lifetime: 1800000              # Vida útil máxima (ms) de cada conexión antes de renovarse (30 min)
-      initializationFailTimeout: 0       # ⚡ No espera si la BD tarda en responder
-
-  # ── JPA / Hibernate ─────────────────────────────────────────────────
-  jpa:
-    hibernate:
-      ddl-auto: none                    # Evita cambios automáticos en el esquema de tablas
-    open-in-view: false                  # Cierra la sesión JPA al salir de la capa transaccional/servicio
-
+    password: 1234        # Contraseña de base de datos
+    pool:
+      enabled: true
+      initial-size: 3                    # Conexiones creadas al iniciar el pool
+      min-idle: 3                        # Conexiones inactivas mantenidas listas
+      max-size: 15                       # Máximo de conexiones simultáneas
+      max-idle-time: 5m                  # Tiempo máximo que una conexión puede estar inactiva
+      max-life-time: 30m                 # Vida útil máxima de cada conexión
+ 
   # ── Spring Cloud Config ─────────────────────────────────────────────
   cloud:
     config:
       request-read-timeout: 2000         # ⚡ Timeout corto para Config Server
-      retry:
-        max-attempts: 2                  # Reintentos si el Config Server no responde al inicio
-        initial-interval: 1000           # Espera inicial (ms) entre reintentos
-
-  # ── Cache & Redis ───────────────────────────────────────────────────
-  cache:
-    type: redis                          # Usa Redis como proveedor principal de caché
-    redis:
-      time-to-live: 600000               # 10 minutos (TTL por defecto de entradas en caché en ms)
-      cache-null-values: false           # Evita guardar valores nulos para no contaminar la caché
-
+ 
+  # ── Redis ───────────────────────────────────────────────────────────
   data:
     redis:
       host: container-redis              # Host del contenedor Redis en la red Docker
       port: 6379                         # Puerto estándar de Redis
-      timeout: 2000ms                    # Tiempo de espera para operaciones de lectura/escritura
-      connect-timeout: 2000ms            # Tiempo máximo para establecer conexión TCP con Redis
-      lettuce:
-        pool:
-          max-active: 10                 # Máximo de conexiones Lettuce activas en el pool
-          max-idle: 5                    # Máximo de conexiones inactivas permitidas en el pool
-          min-idle: 2                    # Mínimo de conexiones inactivas precalentadas
-          max-wait: 2000ms               # Espera máxima (ms) para obtener una conexión del pool
-
+      timeout: 2000ms                    # Tiempo de espera para operaciones
+      connect-timeout: 2000ms            # Tiempo máximo para establecer la conexión TCP
+ 
 # ── Resilience4j Circuit Breaker ──────────────────────────────────────
 resilience4j:
   circuitbreaker:
     instances:
       redis:
-        register-health-indicator: true  # Expone el estado del circuit breaker en /actuator/health
-        sliding-window-size: 10          # Evalúa las últimas 10 llamadas para calcular fallos
-        minimum-number-of-calls: 5       # Mínimo de llamadas requeridas antes de abrir el circuito
-        permitted-number-of-calls-in-half-open-state: 3 # Pruebas permitidas en estado semiabierto
-        automatic-transition-from-open-to-half-open-enabled: true # Pasa a half-open automáticamente tras la espera
-        wait-duration-in-open-state: 10s # Tiempo que permanece abierto antes de reintentar
-        failure-rate-threshold: 50       # Abre el circuito si el 50% o más de las llamadas fallan
-        event-consumer-buffer-size: 10   # Tamaño del búfer interno de eventos del circuit breaker
-
+        register-health-indicator: true
+        sliding-window-size: 10          # Evalúa las últimas 10 llamadas
+        minimum-number-of-calls: 5       # Mínimo de llamadas antes de abrir el circuito
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true
+        wait-duration-in-open-state: 10s
+        failure-rate-threshold: 50       # Abre si falla el 50% o más
+        event-consumer-buffer-size: 10
+ 
 # ── Eureka Service Discovery ──────────────────────────────────────────
 eureka:
   client:
     service-url:
-      defaultZone: http://container-eureka-server:8761/eureka/ # URL del servidor de descubrimiento Eureka
-    registry-fetch-interval-seconds: 30                 # Frecuencia de actualización del registro local
-    initial-instance-info-replication-interval-seconds: 30 # Espera inicial para replicar instancia
+      defaultZone: http://container-eureka-server:8761/eureka/
+    registry-fetch-interval-seconds: 30
+    initial-instance-info-replication-interval-seconds: 30
   instance:
-    prefer-ip-address: true              # Registra la IP del contenedor en lugar del hostname
-    hostname: localhost                  # Nombre de host de referencia para la instancia
-    lease-renewal-interval-seconds: 15   # Intervalo de envío de heartbeats a Eureka
-    lease-expiration-duration-seconds: 40 # Tiempo sin heartbeat antes de expirar el registro
+    prefer-ip-address: true              # Registra la IP del contenedor
+    lease-renewal-interval-in-seconds: 15     # Intervalo de heartbeats
+    lease-expiration-duration-in-seconds: 40  # Sin heartbeat, expira el registro
     metadata-map:
-      app-name: ${info.app.name}         # Metadato con el nombre de la aplicación
-      version: ${info.app.version}       # Metadato con la versión actual
-      environment: ${info.app.environment} # Metadato con el entorno de ejecución
-
+      app-name: ${info.app.name}
+      version: ${info.app.version}
+      environment: ${info.app.environment}
+ 
 # ── Security (JWT) ────────────────────────────────────────────────────
 jwt:
-  secret: 08725e547914eb52b7abba9bdfe7be4a2a5e6b8d9ca977d84a20816ff4f5023c # Clave secreta para firmar/validar JWT
-  expiration-ms: 28800000                # ⚡ tiempo de espera 8 hrs (28,800,000 ms)
-
+  secret: 08725e547914eb52b7abba9bdfe7be4a2a5e6b8d9ca977d84a20816ff4f5023c # Clave para firmar/validar JWT
+  expiration-ms: 28800000                # 8 horas
+ 
 # ── Observability & Actuator ──────────────────────────────────────────
 management:
   metrics:
     tags:
-      application: ${spring.application.name} # Etiqueta todas las métricas con el nombre del servicio
+      application: ${spring.application.name}
   endpoints:
     web:
       exposure:
-        include: info, health, prometheus # Endpoints expuestos para salud, info y scraping de Prometheus
+        include: info,health,prometheus
   endpoint:
     health:
-      show-details: always               # Muestra detalles completos de cada componente en /actuator/health
-      show-components: always            # Lista explícitamente los subcomponentes de salud
+      show-details: always
+      show-components: always
   info:
     env:
       enabled: true                      # Expone propiedades 'info.*' en /actuator/info
   health:
     redis:
-      enabled: true                      # Incluye la verificación de conectividad Redis en el health check
-
+      enabled: true
+    circuitbreakers:
+      enabled: true                      # Muestra el circuit breaker en /actuator/health
+ 
 # ── Logging ───────────────────────────────────────────────────────────
 logging:
   level:
-    root: warn                           # ⚡ Menos logs = arranque más limpio
-    org.springframework: info            # Muestra eventos clave del ciclo de vida de Spring
-    io.github.resilience4j: warn         # Evita logs verbosos del circuit breaker en operación normal
-
+    root: warn
+    org.springframework: info
+    io.github.resilience4j: warn
+ 
 # ── Application Metadata (/actuator/info) ─────────────────────────────
 info:
   app:
     name: auth-service
     title: Servicio de Autenticación
-    description: Gestiona autenticación, autorización, roles, permisos y emisión/validación de JWT.
+    description: Gestiona autenticación, autorización, roles, permisos y emisión de JWT.
     version: 1.0.0
     author: Ricardo Terrazas
     environment: desarrollo
@@ -139,4 +124,5 @@ info:
     contact:
       email: ricardo.terrazasramos@gmail.com
     tags: autenticacion, seguridad, jwt, roles, permisos
-    dependencies: Spring Boot, Spring MVC, Spring Security, JPA, PostgreSQL, Eureka
+    dependencies: Spring Boot, WebFlux, R2DBC, PostgreSQL, Redis, Eureka
+ 
