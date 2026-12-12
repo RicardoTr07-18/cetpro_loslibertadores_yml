@@ -5,7 +5,7 @@ server:
 # ── Spring Core & Serialization ───────────────────────────────────────
 spring:
   application:
-    name: auth-service                   # Nombre lógico del microservicio en Eureka y métricas
+    name: cetpro-auth-service                   # Nombre lógico del microservicio en Eureka y métricas
  
   # Necesario para cargar el Config Server ("optional:" permite arrancar sin él)
   config:
