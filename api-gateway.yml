@@ -1,102 +1,117 @@
 # ── Server ────────────────────────────────────────────────────────────
 server:
-  port: 8080                             # Puerto de entrada principal expuesto por el Gateway
+  port: 8080
 
 # ── Spring Core & Startup ─────────────────────────────────────────────
 spring:
   application:
-    name: api-gateway                    # Nombre lógico del servicio en Eureka y métricas
+    name: api-gateway
 
   main:
-    lazy-initialization: true            # ⚡ Carga diferida de beans para arrancar más rápido
-    banner-mode: off                     # Desactiva el banner ASCII de Spring Boot en consola
+    lazy-initialization: true
+    banner-mode: off
 
   autoconfigure:
     exclude:
-      # Excluye autoconfiguración de JDBC ya que el Gateway es reactivo y no usa BD relacional
       - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
 
-  # ── Spring Cloud (Config & Gateway) ─────────────────────────────────
   cloud:
     config:
-      request-read-timeout: 2000         # Tiempo máximo de espera (ms) al leer del Config Server
+      request-read-timeout: 2000
       retry:
-        max-attempts: 2                  # Reintentos de conexión si Config Server no responde
-        initial-interval: 1000           # Espera inicial (ms) antes del primer reintento
+        max-attempts: 2
+        initial-interval: 1000
 
     gateway:
       default-filters:
-        # Evita cabeceras CORS duplicadas cuando tanto el Gateway como los microservicios las envían
         - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials
+        - name: CircuitBreaker
+          args:
+            name: defaultCircuitBreaker
+            fallbackUri: forward:/fallback
       server:
         webflux:
           routes:
             # --- Auth Microservice ---
             - id: auth-service
-              uri: lb://auth-service
+              uri: lb://cetpro-auth-service
               predicates:
-                - Path=/api/auth/**      # Enruta peticiones de autenticación y usuarios
+                - Path=/api/auth/**
 
             # --- Catalog Microservice ---
             - id: catalog-service
-              uri: lb://catalog-service
+              uri: lb://cetpro-catalog-service
               predicates:
-                - Path=/api/catalog/**   # Enruta peticiones del servicio de catálogo
+                - Path=/api/catalog/**
 
             # --- Finance Microservice ---
             - id: finance-service
-              uri: lb://finance-service
+              uri: lb://cetpro-finance-service
               predicates:
-                - Path=/api/finance/**   # Enruta peticiones del servicio de finanzas
+                - Path=/api/finance/**
 
             # --- AI Microservice ---
             - id: ai-service
-              uri: lb://ai-service
+              uri: lb://cetpro-ai-service
               predicates:
-                - Path=/api/ai/**        # Enruta peticiones del servicio de IA
+                - Path=/api/ai/**
 
 # ── Eureka Service Discovery ──────────────────────────────────────────
 eureka:
   client:
     service-url:
-      defaultZone: http://container-eureka-server:8761/eureka/ # URL del servidor Eureka en red Docker
-    registry-fetch-interval-seconds: 30                 # Intervalo de actualización del registro local
-    initial-instance-info-replication-interval-seconds: 30 # Espera inicial para replicar instancia
+      defaultZone: http://container-eureka-server:8761/eureka/
+    registry-fetch-interval-seconds: 30
+    initial-instance-info-replication-interval-seconds: 30
+
+# ── Resilience4j (Circuit Breaker) ────────────────────────────────────
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 3
+  timelimiter:
+    configs:
+      default:
+        timeout-duration: 5s
 
 # ── Observability & Actuator ──────────────────────────────────────────
 management:
   metrics:
     tags:
-      application: ${spring.application.name} # Etiqueta todas las métricas con el nombre de la app
+      application: ${spring.application.name}
   endpoints:
     web:
       exposure:
-        include: info, health, prometheus # Endpoints habilitados para monitoreo y scraping
+        include: info, health, prometheus, circuitbreakers, gateway
   info:
     env:
-      enabled: true                      # Expone propiedades 'info.*' en /actuator/info
+      enabled: true
 
 # ── Security (JWT) ────────────────────────────────────────────────────
 jwt:
-  secret: 08725e547914eb52b7abba9bdfe7be4a2a5e6b8d9ca977d84a20816ff4f5023c # Clave firma/validación de tokens
+  # ⚠️ MISMA clave que el Auth Service (usa variable de entorno)
+  secret: ${JWT_SECRET:08725e547914eb52b7abba9bdfe7be4a2a5e6b8d9ca977d84a20816ff4f5023c}
 
 # ── Logging ───────────────────────────────────────────────────────────
 logging:
   level:
-    root: warn                           # Reduce ruido en consola mostrando solo advertencias/errores
-    org.springframework: info            # Mantiene visibilidad del ciclo de vida de Spring
+    root: warn
+    org.springframework: info
+    org.springframework.cloud.gateway: debug
 
-# ── Application Metadata (/actuator/info) ─────────────────────────────
+# ── Application Metadata ──────────────────────────────────────────────
 info:
   app:
     name: api-gateway
     title: Servicio API Gateway
-    description: "Puerta de enlace que enruta las solicitudes a los microservicios internos, aplica seguridad (JWT), rate limiting y observabilidad."
+    description: "Puerta de enlace que enruta las solicitudes a los microservicios internos, aplica seguridad (JWT + permisos), circuit breaker y observabilidad."
     version: 1.0.0
     author: Ricardo Terrazas
     environment: desarrollo
     license: Proprietary
     contact:
       email: ricardo.terrazasramos@gmail.com
-    tags: gateway, routing, seguridad, jwt, microservicios
-    dependencies: Spring Cloud Gateway, WebFlux, Eureka, Spring Security, JWT, Prometheus
