@@ -32,25 +32,21 @@ spring:
       server:
         webflux:
           routes:
-            # --- Auth Microservice ---
             - id: auth-service
               uri: lb://cetpro-auth-service
               predicates:
                 - Path=/api/auth/**
 
-            # --- Catalog Microservice ---
             - id: catalog-service
               uri: lb://cetpro-catalog-service
               predicates:
                 - Path=/api/catalog/**
 
-            # --- Finance Microservice ---
             - id: finance-service
               uri: lb://cetpro-finance-service
               predicates:
                 - Path=/api/finance/**
 
-            # --- AI Microservice ---
             - id: ai-service
               uri: lb://cetpro-ai-service
               predicates:
@@ -93,7 +89,6 @@ management:
 
 # ── Security (JWT) ────────────────────────────────────────────────────
 jwt:
-  # ⚠️ MISMA clave que el Auth Service (usa variable de entorno)
   secret: ${JWT_SECRET:08725e547914eb52b7abba9bdfe7be4a2a5e6b8d9ca977d84a20816ff4f5023c}
 
 # ── Logging ───────────────────────────────────────────────────────────
