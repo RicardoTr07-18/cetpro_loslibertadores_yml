@@ -5,7 +5,7 @@ server:
 # ── Spring Core ───────────────────────────────────────────────────────
 spring:
   application:
-    name: finance-service                # Nombre lógico del microservicio en Eureka y métricas
+    name: cetpro-finance-service                # Nombre lógico del microservicio en Eureka y métricas
 
   # ── Database (PostgreSQL) ───────────────────────────────────────────
   datasource:

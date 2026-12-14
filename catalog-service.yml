@@ -5,7 +5,7 @@ server:
 # ── Spring Core & Startup ─────────────────────────────────────────────
 spring:
   application:
-    name: catalog-service                # Nombre lógico del microservicio en Eureka y métricas
+    name: cetpro-catalog-service                # Nombre lógico del microservicio en Eureka y métricas
 
   main:
     lazy-initialization: true            # ⚡ Carga los beans solo cuando se usan
