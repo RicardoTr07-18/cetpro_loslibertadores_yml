@@ -13,7 +13,7 @@ spring:
 
   # ── Database & Connection Pool (PostgreSQL + HikariCP) ──────────────
   datasource:
-    url: jdbc:postgresql://container-postgres:5432/catalog # Conexión JDBC a la BD catalog en Docker
+    url: jdbc:postgresql://container-postgres:5432/cetpro_catalog_db # Conexión JDBC a la BD catalog en Docker
     username: postgres                   # Usuario de base de datos
     password: 1234                       # Contraseña de base de datos
     hikari:

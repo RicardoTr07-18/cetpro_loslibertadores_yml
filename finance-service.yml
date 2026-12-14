@@ -9,7 +9,7 @@ spring:
 
   # ── Database (PostgreSQL) ───────────────────────────────────────────
   datasource:
-    url: jdbc:postgresql://container-postgres:5432/finance # Conexión JDBC a la BD finance en Docker
+    url: jdbc:postgresql://container-postgres:5432/cetpro_finance_db # Conexión JDBC a la BD finance en Docker
     username: postgres                   # Usuario de base de datos
     password: 1234                       # Contraseña de base de datos
     driver-class-name: org.postgresql.Driver # Driver explícito de PostgreSQL
