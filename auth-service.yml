@@ -10,6 +10,15 @@ spring:
   # Necesario para cargar el Config Server ("optional:" permite arrancar sin él)
   config:
     import: optional:configserver:http://container-config-server:8888
+
+  # ── Kafka ───────────────────────────────────────────────────────────
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:container-kafka:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        "[spring.json.add.type.headers]": false
  
   # ── Jackson (JSON & Dates) ──────────────────────────────────────────
   jackson:
