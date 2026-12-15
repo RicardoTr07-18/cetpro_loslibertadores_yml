@@ -46,6 +46,11 @@ spring:
               uri: lb://cetpro-finance-service
               predicates:
                 - Path=/api/finance/**
+                
+            - id: audit-service
+              uri: lb://cetpro-audit-service
+              predicates:
+                - Path=/api/audit/**
 
             - id: ai-service
               uri: lb://cetpro-ai-service
