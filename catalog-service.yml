@@ -2,43 +2,17 @@
 server:
   port: 8082                             # Puerto HTTP donde escucha catalog-service
 
+
 # ── Spring Core & Startup ─────────────────────────────────────────────
 spring:
   application:
     name: cetpro-catalog-service                # Nombre lógico del microservicio en Eureka y métricas
-
-  # ── Kafka ───────────────────────────────────────────────────────────
-  kafka:
-    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:container-kafka:9092}
-    producer:
-      key-serializer: org.apache.kafka.common.serialization.StringSerializer
-      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
-      properties:
-        "[spring.json.add.type.headers]": false
-    
+  
   main:
-    lazy-initialization: true            # ⚡ Carga los beans solo cuando se usan
-    banner-mode: off                     # Evita carga del banner ASCII
+    lazy-initialization: false           # Carga TODOS los beans al inicio (Fail-Fast: detecta errores al arrancar)
+    banner-mode: off                     # Mantiene los logs limpios sin el logo ASCII de Spring
 
-  # ── Database & Connection Pool (PostgreSQL + HikariCP) ──────────────
-  datasource:
-    url: jdbc:postgresql://container-postgres:5432/cetpro_catalog_db # Conexión JDBC a la BD catalog en Docker
-    username: postgres                   # Usuario de base de datos
-    password: 1234                       # Contraseña de base de datos
-    hikari:
-      maximum-pool-size: 15              # ⚙️ Pool ajustado
-      minimum-idle: 3                    # Conexiones mínimas inactivas mantenidas en el pool
-      idle-timeout: 300000               # Tiempo máximo (ms) que una conexión inactiva permanece libre (5 min)
-      max-lifetime: 1800000              # Vida útil máxima (ms) de cada conexión antes de renovarse (30 min)
-      initializationFailTimeout: 0       # ⚡ No espera si la BD tarda
-
-  # ── JPA / Hibernate ─────────────────────────────────────────────────
-  jpa:
-    hibernate:
-      ddl-auto: none                    # No modifica ni crea tablas automáticamente (esquema gestionado aparte)
-    open-in-view: false                  # Evita mantener sesiones de BD abiertas durante el renderizado HTTP
-
-  # ── Spring Cloud Config ─────────────────────────────────────────────
+  # ** Spring Cloud Config *********
   cloud:
     config:
       request-read-timeout: 2000         # ⚡ Timeout corto para Config Server
@@ -46,46 +20,81 @@ spring:
         max-attempts: 2                  # Reintentos si el Config Server no responde al inicio
         initial-interval: 1000           # Espera inicial (ms) entre reintentos
 
-# ── Eureka Service Discovery ──────────────────────────────────────────
+  # ** Kafka *********
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:container-kafka:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        "[spring.json.add.type.headers]": false
+
+  # ** Database & Connection Pool (PostgreSQL + HikariCP) *********
+  datasource:
+    url: jdbc:postgresql://container-postgres:5432/cetpro_catalog_db # Conexión JDBC a la BD catalog en Docker
+    username: postgres                   # Usuario de base de datos
+    password: 1234                       # Contraseña de base de datos
+    hikari:
+      maximum-pool-size: 15              # Máximo de conexiones simultáneas a la BD
+      minimum-idle: 3                    # Conexiones siempre listas (evita latencia inicial)
+      idle-timeout: 300000               # Cierra conexiones sin uso tras 5 min
+      max-lifetime: 1800000              # Renueva conexiones cada 30 min (evita zombis)
+      initializationFailTimeout: 0       # No falla si la BD tarda en arrancar (Docker)
+
+  # ** JPA / Hibernate *********
+  jpa:
+    hibernate:
+      ddl-auto: none                     # No modifica ni crea tablas automáticamente (esquema gestionado aparte)
+    open-in-view: false                  # Evita mantener sesiones de BD abiertas durante el renderizado HTTP
+
+
+# ── Eureka Service Discovery (Optimizado para Contenedores) ───────────
 eureka:
   client:
     service-url:
-      defaultZone: http://container-eureka-server:8761/eureka/ # URL del servidor de descubrimiento Eureka
-    registry-fetch-interval-seconds: 30                 # Frecuencia para refrescar el registro local de servicios
-    initial-instance-info-replication-interval-seconds: 30 # Espera inicial para replicar estado de instancia
+      defaultZone: http://container-eureka-server:8761/eureka/
+    registry-fetch-interval-seconds: 30          # Frecuencia para refrescar el registro local
+    initial-instance-info-replication-interval-seconds: 30
   instance:
-    prefer-ip-address: true              # Registra la IP del contenedor en lugar del nombre de host
-    hostname: localhost                  # Nombre de host de referencia para la instancia
-    lease-renewal-interval-seconds: 15   # Intervalo de latidos (heartbeats) enviados a Eureka
-    lease-expiration-duration-seconds: 40 # Tiempo sin latidos antes de marcar la instancia como caída
+    prefer-ip-address: true                      # Registra la IP del contenedor, no el hostname
+    lease-renewal-interval-seconds: 15           # ⚡ Latidos cada 15s (más rápido que el default de 30s)
+    lease-expiration-duration-seconds: 40        # ⚡ Se marca como caída a los 40s (default es 90s)
     metadata-map:
-      app-name: ${info.app.name}         # Metadato con el nombre de la aplicación
-      version: ${info.app.version}       # Metadato con la versión actual del servicio
-      environment: ${info.app.environment} # Metadato con el entorno de ejecución
+      app-name: ${info.app.name}                 # Metadato para dashboards y routing
+      version: ${info.app.version}
+      environment: ${info.app.environment}
 
-# ── Observability & Actuator ──────────────────────────────────────────
+
+# ── Observability & Actuator (Estándar Moderno + Debugging) ───────────
 management:
   metrics:
     tags:
-      application: ${spring.application.name} # Etiqueta todas las métricas con el nombre del servicio
+      application: ${spring.application.name}    # Etiqueta obligatoria para Prometheus/Grafana
   endpoints:
     web:
       exposure:
-        include: info, health, prometheus # Endpoints expuestos para salud, info y scraping de Prometheus
+        include: info, health, prometheus        # 'prometheus' es el estándar moderno (no 'metrics')
+  endpoint:
+    health:
+      show-details: always                       # Vital: muestra el estado real de DB, Redis, Disk, etc.
   info:
     env:
-      enabled: true                      # Expone propiedades 'info.*' en /actuator/info
+      enabled: true                              # Expone variables de entorno 'info.*'
 
-# ── Logging ───────────────────────────────────────────────────────────
+
+# ── Logging (Controlado y Silencioso en lo innecesario) ───────────────
 logging:
   level:
-    root: warn                           # ⚡ Menos carga en consola
-    org.springframework: info            # Muestra eventos relevantes del ciclo de vida de Spring
+    root: warn                                   # Solo advertencias y errores generales
+    org.springframework: info                    # Eventos clave del ciclo de vida de Spring
+    org.springframework.kafka: warn              # Evita el ruido excesivo de los logs de conexión de Kafka
+
 
 # ── Custom Application Properties ─────────────────────────────────────
 app:
   images:
     path: ../assets                      # ⚡ Ubicacion de la carpeta raiz para las imagenes
+
 
 # ── Application Metadata (/actuator/info) ─────────────────────────────
 info:

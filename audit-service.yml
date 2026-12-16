@@ -1,0 +1,114 @@
+# ── Server ────────────────────────────────────────────────────────────
+server:
+  port: 8091
+
+
+# ── Spring Core & Startup ─────────────────────────────────────────────
+spring:
+  application:
+    name: cetpro-audit-service
+
+  main:
+    lazy-initialization: false           # Carga TODOS los beans al inicio (Fail-Fast: detecta errores al arrancar)
+    banner-mode: off                     # Mantiene los logs limpios sin el logo ASCII de Spring
+
+  # ** Spring Cloud Config *********
+  cloud:
+    config:
+      request-read-timeout: 2000         # ⚡ Timeout corto para Config Server
+      retry:
+        max-attempts: 2                  # Reintentos si el Config Server no responde al inicio
+        initial-interval: 1000           # Espera inicial (ms) entre reintentos
+  
+  # ** Kafka *********
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:container-kafka:9092}
+    consumer:
+      group-id: audit-service-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      properties:
+        "[spring.deserializer.value.delegate.class]": org.springframework.kafka.support.serializer.JsonDeserializer
+        "[spring.json.trusted.packages]": "com.cetpro.audit.dto"
+        "[spring.json.use.type.headers]": false
+        "[spring.json.value.default.type]": "com.cetpro.audit.dto.AuditEvent"
+    listener:
+      ack-mode: manual
+      concurrency: 3
+
+  # ** Database (PostgreSQL) *********
+  datasource:
+    url: jdbc:postgresql://container-postgres:5432/cetpro_audit_db
+    username: postgres
+    password: 1234
+    hikari:
+      maximum-pool-size: 15              # Máximo de conexiones simultáneas a la BD
+      minimum-idle: 3                    # Conexiones siempre listas (evita latencia inicial)
+      idle-timeout: 300000               # Cierra conexiones sin uso tras 5 min
+      max-lifetime: 1800000              # Renueva conexiones cada 30 min (evita zombis)
+      initializationFailTimeout: 0       # No falla si la BD tarda en arrancar (Docker)
+
+  # ** JPA / Hibernate *********
+  jpa:
+    hibernate:
+      ddl-auto: none                     # No modifica ni crea tablas automáticamente (esquema gestionado aparte)
+    open-in-view: false                  # Evita mantener sesiones de BD abiertas durante el renderizado HTTP
+
+
+# ── Eureka Service Discovery (Optimizado para Contenedores) ───────────
+eureka:
+  client:
+    service-url:
+      defaultZone: http://container-eureka-server:8761/eureka/
+    registry-fetch-interval-seconds: 30          # Frecuencia para refrescar el registro local
+    initial-instance-info-replication-interval-seconds: 30
+  instance:
+    prefer-ip-address: true                      # Registra la IP del contenedor, no el hostname
+    lease-renewal-interval-seconds: 15           # ⚡ Latidos cada 15s (más rápido que el default de 30s)
+    lease-expiration-duration-seconds: 40        # ⚡ Se marca como caída a los 40s (default es 90s)
+    metadata-map:
+      app-name: ${info.app.name}                 # Metadato para dashboards y routing
+      version: ${info.app.version}
+      environment: ${info.app.environment}
+
+
+# ── Observability & Actuator (Estándar Moderno + Debugging) ───────────
+management:
+  metrics:
+    tags:
+      application: ${spring.application.name}    # Etiqueta obligatoria para Prometheus/Grafana
+  endpoints:
+    web:
+      exposure:
+        include: info, health, prometheus        # 'prometheus' es el estándar moderno (no 'metrics')
+  endpoint:
+    health:
+      show-details: always                       # Vital: muestra el estado real de DB, Redis, Disk, etc.
+  info:
+    env:
+      enabled: true                              # Expone variables de entorno 'info.*'
+
+
+# ── Logging (Controlado y Silencioso en lo innecesario) ───────────────
+logging:
+  level:
+    root: warn                                   # Solo advertencias y errores generales
+    org.springframework: info                    # Eventos clave del ciclo de vida de Spring
+    org.springframework.kafka: warn              # Evita el ruido excesivo de los logs de conexión de Kafka
+
+
+# ── Application Metadata (/actuator/info) ─────────────────────────────
+info:
+  app:
+    name: audit-service
+    title: Servicio de Auditoría
+    description: Microservicio para gestionar y registrar eventos de auditoría del sistema.
+    version: 1.0.0
+    author: Ricardo Terrazas
+    environment: desarrollo
+    license: Proprietary
+    contact:
+      email: ricardo.terrazasramos@gmail.com
+    tags: historiales, auditoría, eventos, kafka, postgres
+    dependencies: Spring Boot, Spring MVC, JPA, PostgreSQL, Eureka, Kafka, Spring Cloud Config, Actuator, Prometheus

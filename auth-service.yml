@@ -1,17 +1,26 @@
 # ── Server ────────────────────────────────────────────────────────────
 server:
   port: 8081                             # Puerto HTTP donde escucha auth-service
- 
-# ── Spring Core & Serialization ───────────────────────────────────────
+
+
+# ** Spring Core & Startup ─────────────────────────────────────────────
 spring:
   application:
-    name: cetpro-auth-service                   # Nombre lógico del microservicio en Eureka y métricas
- 
-  # Necesario para cargar el Config Server ("optional:" permite arrancar sin él)
-  config:
-    import: optional:configserver:http://container-config-server:8888
+    name: cetpro-auth-service            # Nombre lógico del microservicio en Eureka y métricas
 
-  # ── Kafka ───────────────────────────────────────────────────────────
+  main:
+    lazy-initialization: false           # Carga TODOS los beans al inicio (Fail-Fast: detecta errores al arrancar)
+    banner-mode: off                     # Mantiene los logs limpios sin el logo ASCII de Spring
+
+  # ** Spring Cloud Config *********
+  cloud:
+    config:
+      request-read-timeout: 2000         # ⚡ Timeout corto para Config Server
+      retry:
+        max-attempts: 2                  # Reintentos si el Config Server no responde al inicio
+        initial-interval: 1000           # Espera inicial (ms) entre reintentos
+
+  # ** Kafka (Productor de eventos de auth) *********
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:container-kafka:9092}
     producer:
@@ -19,119 +28,114 @@ spring:
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
       properties:
         "[spring.json.add.type.headers]": false
- 
-  # ── Jackson (JSON & Dates) ──────────────────────────────────────────
-  jackson:
-    serialization:
-      write-dates-as-timestamps: false   # Fechas en formato ISO-8601
-    time-zone: UTC                       # Estandariza la zona horaria JSON en UTC
- 
-  main:
-    lazy-initialization: true            # ⚡ Carga los beans solo cuando se usan
-    banner-mode: off                     # Desactiva el banner de Spring Boot
- 
-  # ── Database & Connection Pool (PostgreSQL + R2DBC) ─────────────────
+
+  # ** Database (PostgreSQL + R2DBC Reactivo) *********
   r2dbc:
-    url: r2dbc:postgresql://container-postgres:5432/cetpro_auth_db # Conexión reactiva a la BD auth
-    username: postgres                   # Usuario de base de datos
-    password: 1234        # Contraseña de base de datos
+    url: r2dbc:postgresql://container-postgres:5432/cetpro_auth_db
+    username: postgres
+    password: 1234
     pool:
       enabled: true
       initial-size: 3                    # Conexiones creadas al iniciar el pool
       min-idle: 3                        # Conexiones inactivas mantenidas listas
       max-size: 15                       # Máximo de conexiones simultáneas
-      max-idle-time: 5m                  # Tiempo máximo que una conexión puede estar inactiva
-      max-life-time: 30m                 # Vida útil máxima de cada conexión
- 
-  # ── Spring Cloud Config ─────────────────────────────────────────────
-  cloud:
-    config:
-      request-read-timeout: 2000         # ⚡ Timeout corto para Config Server
- 
-  # ── Redis ───────────────────────────────────────────────────────────
+      max-idle-time: 5m                  # Cierra conexiones sin uso tras 5 min
+      max-life-time: 30m                 # Renueva conexiones cada 30 min (evita zombis)
+
+  # ** Cache & Redis (Reactivo) *********
   data:
     redis:
       host: container-redis              # Host del contenedor Redis en la red Docker
       port: 6379                         # Puerto estándar de Redis
       timeout: 2000ms                    # Tiempo de espera para operaciones
-      connect-timeout: 2000ms            # Tiempo máximo para establecer la conexión TCP
- 
-# ── Resilience4j Circuit Breaker ──────────────────────────────────────
+      connect-timeout: 2000ms            # Tiempo máximo para establecer conexión TCP
+
+  # ** Jackson (JSON & Dates) *********
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false   # Fechas en formato ISO-8601
+    time-zone: UTC                       # Estandariza la zona horaria JSON en UTC
+
+
+# ── Eureka Service Discovery (Optimizado para Contenedores) ───────────
+eureka:
+  client:
+    service-url:
+      defaultZone: http://container-eureka-server:8761/eureka/
+    registry-fetch-interval-seconds: 30          # Frecuencia para refrescar el registro local
+    initial-instance-info-replication-interval-seconds: 30
+  instance:
+    prefer-ip-address: true                      # Registra la IP del contenedor, no el hostname
+    lease-renewal-interval-seconds: 15           # ⚡ Latidos cada 15s (más rápido que el default de 30s)
+    lease-expiration-duration-seconds: 40        # ⚡ Se marca como caída a los 40s (default es 90s)
+    metadata-map:
+      app-name: ${info.app.name}                 # Metadato para dashboards y routing
+      version: ${info.app.version}
+      environment: ${info.app.environment}
+
+
+# ── Observability & Actuator (Estándar Moderno + Debugging) ───────────
+management:
+  metrics:
+    tags:
+      application: ${spring.application.name}    # Etiqueta obligatoria para Prometheus/Grafana
+  endpoints:
+    web:
+      exposure:
+        include: info, health, prometheus        # 'prometheus' es el estándar moderno
+  endpoint:
+    health:
+      show-details: always                       # Vital: muestra el estado real de DB, Redis, CircuitBreakers
+  health:
+    redis:
+      enabled: true
+    circuitbreakers:
+      enabled: true
+  info:
+    env:
+      enabled: true                              # Expone variables de entorno 'info.*'
+
+
+# ── Logging (Controlado y Silencioso en lo innecesario) ───────────────
+logging:
+  level:
+    root: warn                                   # Solo advertencias y errores generales
+    org.springframework: info                    # Eventos clave del ciclo de vida de Spring
+    io.github.resilience4j: warn                 # Evita ruido de Resilience4j en logs normales
+
+
+# ── Resilience4j Circuit Breaker (Protección para Redis/DB) ───────────
 resilience4j:
   circuitbreaker:
     instances:
       redis:
         register-health-indicator: true
-        sliding-window-size: 10          # Evalúa las últimas 10 llamadas
-        minimum-number-of-calls: 5       # Mínimo de llamadas antes de abrir el circuito
+        sliding-window-size: 10                  # Evalúa las últimas 10 llamadas
+        minimum-number-of-calls: 5               # Mínimo de llamadas antes de abrir el circuito
         permitted-number-of-calls-in-half-open-state: 3
         automatic-transition-from-open-to-half-open-enabled: true
         wait-duration-in-open-state: 10s
-        failure-rate-threshold: 50       # Abre si falla el 50% o más
+        failure-rate-threshold: 50               # Abre si falla el 50% o más
         event-consumer-buffer-size: 10
- 
-# ── Eureka Service Discovery ──────────────────────────────────────────
-eureka:
-  client:
-    service-url:
-      defaultZone: http://container-eureka-server:8761/eureka/
-    registry-fetch-interval-seconds: 30
-    initial-instance-info-replication-interval-seconds: 30
-  instance:
-    prefer-ip-address: true              # Registra la IP del contenedor
-    lease-renewal-interval-in-seconds: 15     # Intervalo de heartbeats
-    lease-expiration-duration-in-seconds: 40  # Sin heartbeat, expira el registro
-    metadata-map:
-      app-name: ${info.app.name}
-      version: ${info.app.version}
-      environment: ${info.app.environment}
- 
-# ── Security (JWT) ────────────────────────────────────────────────────
+
+
+# ── Security (JWT Custom Properties) ──────────────────────────────────
 jwt:
   secret: 08725e547914eb52b7abba9bdfe7be4a2a5e6b8d9ca977d84a20816ff4f5023c # Clave para firmar/validar JWT
-  expiration-ms: 28800000                # 8 horas
- 
-# ── Observability & Actuator ──────────────────────────────────────────
-management:
-  metrics:
-    tags:
-      application: ${spring.application.name}
-  endpoints:
-    web:
-      exposure:
-        include: info,health,prometheus
-  endpoint:
-    health:
-      show-details: always
-      show-components: always
-  info:
-    env:
-      enabled: true                      # Expone propiedades 'info.*' en /actuator/info
-  health:
-    redis:
-      enabled: true
-    circuitbreakers:
-      enabled: true                      # Muestra el circuit breaker en /actuator/health
- 
-# ── Logging ───────────────────────────────────────────────────────────
-logging:
-  level:
-    root: warn
-    org.springframework: info
-    io.github.resilience4j: warn
- 
+  expiration-ms: 28800000                        # 8 horas
+
+
 # ── Application Metadata (/actuator/info) ─────────────────────────────
 info:
   app:
     name: auth-service
     title: Servicio de Autenticación
-    description: Gestiona autenticación, autorización, roles, permisos y emisión de JWT.
+    description: Gestiona autenticación, autorización, roles, permisos y emisión de JWT de forma reactiva.
     version: 1.0.0
     author: Ricardo Terrazas
     environment: desarrollo
     license: Proprietary
     contact:
       email: ricardo.terrazasramos@gmail.com
-    tags: autenticacion, seguridad, jwt, roles, permisos
-    dependencies: Spring Boot, WebFlux, R2DBC, PostgreSQL, Redis, Eureka
- 
+    tags: autenticacion, seguridad, jwt, roles, permisos, reactivo
+    dependencies: Spring Boot, WebFlux, R2DBC, PostgreSQL, Redis, Eureka, Resilience4j, Kafka
