@@ -4,6 +4,8 @@ cors:
     - "null"
     - http://localhost:5173
     - http://66.94.103.132:5173
+    - https://loslibertadores.micetpro.com
+    - https://micetpro.com
 
 # ── Server ────────────────────────────────────────────────────────────
 server:
